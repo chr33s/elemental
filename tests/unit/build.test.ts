@@ -717,10 +717,8 @@ export default function route() {
 			cp(path.join(rootDir, "src"), path.join(packageDir, "src"), {
 				recursive: true,
 			}),
-			writeFile(
-				path.join(packageDir, "package.json"),
-				await readFile(path.join(rootDir, "package.json"), "utf8"),
-				"utf8",
+			readFile(path.join(rootDir, "package.json"), "utf8").then((contents) =>
+				writeFile(path.join(packageDir, "package.json"), contents, "utf8"),
 			),
 		]);
 

@@ -19,6 +19,9 @@ test("activates a visible island and persists across client navigation", async (
 	// its activation lifecycle and without throwing on the second mount.
 	await page.getByRole("link", { name: "About" }).click();
 	await expect(page).toHaveURL(/\/about$/u);
+	// The URL commits before the outlet swap; wait for About content so the
+	// back navigation starts from a fully rendered page.
+	await expect(page.locator("#about-copy")).toBeVisible();
 
 	await page.goBack();
 	await expect(page).toHaveURL(/\/$/u);
