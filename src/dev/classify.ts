@@ -25,6 +25,48 @@ export function injectDevClientScript(documentMarkup: string, devClientHref: str
 	return `${scriptTag}${documentMarkup}`;
 }
 
+/**
+ * Streaming variant of `injectDevClientScript()`. Buffers only until the
+ * document head has closed, then passes the rest of the body through so
+ * out-of-order streamed documents keep flushing progressively in dev.
+ */
+export function createDevClientInjectionStream(
+	devClientHref: string,
+): TransformStream<Uint8Array, Uint8Array> {
+	const decoder = new TextDecoder();
+	const encoder = new TextEncoder();
+	let buffered = "";
+	let injected = false;
+
+	return new TransformStream<Uint8Array, Uint8Array>({
+		flush(controller) {
+			buffered += decoder.decode();
+
+			if (!injected) {
+				controller.enqueue(encoder.encode(injectDevClientScript(buffered, devClientHref)));
+			} else if (buffered.length > 0) {
+				controller.enqueue(encoder.encode(buffered));
+			}
+		},
+		transform(chunk, controller) {
+			if (injected) {
+				controller.enqueue(chunk);
+				return;
+			}
+
+			buffered += decoder.decode(chunk, { stream: true });
+
+			if (!buffered.includes("</head>")) {
+				return;
+			}
+
+			injected = true;
+			controller.enqueue(encoder.encode(injectDevClientScript(buffered, devClientHref)));
+			buffered = "";
+		},
+	});
+}
+
 export function hasRouteGraphChanged(
 	previousManifest: BuildManifest,
 	nextManifest: BuildManifest,

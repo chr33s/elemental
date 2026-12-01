@@ -1,6 +1,6 @@
 import { type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import { injectDevClientScript } from "./classify.ts";
+import { createDevClientInjectionStream } from "./classify.ts";
 import type { DevSseMessage } from "./types.ts";
 
 const DEV_EVENTS_PATH = "/__elemental/dev/events";
@@ -59,9 +59,21 @@ export async function handleProxyRequest(
 	}
 
 	if (proxiedResponse.headers.get("content-type")?.includes("text/html") === true) {
-		const documentMarkup = await proxiedResponse.text();
+		// Forward chunks as they arrive so out-of-order streamed documents
+		// keep flushing progressively in dev.
+		const reader = proxiedResponse.body
+			.pipeThrough(createDevClientInjectionStream(options.devClientHref))
+			.getReader();
 
-		response.end(injectDevClientScript(documentMarkup, options.devClientHref));
+		try {
+			for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+				response.write(chunk.value);
+			}
+		} finally {
+			reader.releaseLock();
+			response.end();
+		}
+
 		return;
 	}
 

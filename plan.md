@@ -683,6 +683,37 @@ Acceptance criteria:
 - Full document SSR, partial router payload navigation, and back/forward navigation all activate islands consistently without duplicate mounts or duplicate asset injection.
 - Lazy `import()` inside `activate()` (author-level deferral) and framework-managed island module loading both work without bypassing the existing manifest-driven trust boundary.
 
+## Phase 17: Out-of-Order Streaming
+
+Deliverables:
+
+- Public `deferred(promise, { fallback, error })` helper that composes through `html`, arrays, and layouts.
+- Out-of-order document streaming that flushes the shell immediately and appends resolved regions before `</body>` in completion order.
+- In-place resolution of deferred content for router payloads.
+- Streaming-safe dev proxy injection.
+
+Tasks:
+
+- Carry deferred parts on `HtmlResult` under a global symbol so they survive across separately bundled copies of the runtime.
+- Reject deferred content in tag, attribute, raw-text, Declarative Shadow DOM, and `head()` positions with explicit errors.
+- Settle deferred promises eagerly so rejections are never unhandled, even when only rendered synchronously.
+- Swap streamed `<template>` content in with a parser-time custom element, preserving declarative shadow roots in streamed content.
+- Report unhandled deferred rejections through `reportError` and leave the fallback in place.
+- Keep string bodies for documents without deferred content.
+
+Acceptance criteria:
+
+- Shell and fallbacks are delivered before the slowest deferred promise settles, and regions arrive in completion order.
+- Streamed content replaces its placeholder with no leftover wrapper, template, or trigger elements, and its custom elements upgrade.
+- Client navigation to a streaming route renders the fully resolved outlet.
+- Unit coverage for composition, context validation, error handling, nested deferral, and stream ordering; e2e coverage for document streaming and client navigation.
+
+Follow-ups:
+
+- Nonce support for the inline swap script under strict CSP.
+- Async bootstrap so the shell becomes interactive before the slowest region arrives (islands in late chunks would then need activation on fill).
+- Optional per-region timeouts.
+
 ## Cross-Cutting Rules
 
 These rules should be enforced throughout the implementation:

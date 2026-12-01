@@ -2,6 +2,7 @@ export {
 	HtmlResult,
 	cssText,
 	declarativeShadowDom,
+	deferred,
 	escapeHtml,
 	html,
 	renderToString,
@@ -11,6 +12,7 @@ export type {
 	CssTextValue,
 	DeclarativeShadowDomOptions,
 	DeclarativeShadowDomStyle,
+	DeferredOptions,
 	HtmlRenderable,
 	SafeHtmlValue,
 } from "./runtime/shared/html.ts";

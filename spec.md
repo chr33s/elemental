@@ -783,6 +783,7 @@ By keeping server-only code in `index.server.ts` and `error.server.ts`, the secu
 - Must return a plain, serializable object. The return value becomes `data` in `RouteProps`.
 - May return a `Response` to short-circuit rendering (e.g., for redirects or error responses). When a `Response` is returned, layout composition is skipped and the response is sent directly.
 - If `loader()` throws, Elemental returns a 500 response. See the error handling section for details.
+- May include promises for slow, non-critical data. The route renders them with `deferred()` (see Streaming).
 
 Example:
 
@@ -795,6 +796,17 @@ export async function loader({ params }: RouteServerContext) {
 	};
 }
 ```
+
+### Streaming with `deferred()`
+
+`deferred(content, { fallback?, error? })` returns an `HtmlResult` and accepts a promise of any `HtmlRenderable`.
+
+- Full document requests flush the shell with each deferred fallback in an `<elemental-deferred>` placeholder. Resolved content is appended before `</body>` in completion order and swapped into its placeholder while the document is still parsing.
+- Documents without deferred content are sent as single string bodies.
+- Router payload requests resolve deferred content in place before responding.
+- A rejection renders `error` (a renderable, or a function of the error) when provided. Otherwise the fallback is left in place and the error is passed to `ServerRuntimeAdapter.reportError`.
+- The response status is committed when the shell flushes. Redirects and not-found decisions belong in `loader()` before any deferral.
+- `deferred()` may only appear in element content. Interpolating it inside a tag, attribute, `<style>`, `declarativeShadowDom()` content, or route `head()` output is an error.
 
 ### `action(ctx)`
 

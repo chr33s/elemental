@@ -1,10 +1,16 @@
 import type { BuildManifest, BuildManifestRoute } from "../../build/manifest.ts";
-import { html, type HtmlRenderable } from "../shared/html.ts";
+import {
+	containsDeferred,
+	html,
+	renderToStringAsync,
+	type HtmlRenderable,
+} from "../shared/html.ts";
 import { htmlResponse, textResponse } from "../shared/responses.ts";
 import { createRouterPayloadResponse, isRouterRequest } from "../shared/router-protocol.ts";
 import type { LayoutProps, RouteParams, RouteProps, RouteServerContext } from "../shared/types.ts";
 import { createResolvedAssets } from "./assets.ts";
 import type { RouterPayload, ServerRuntimeAdapter } from "./core.ts";
+import { reportRuntimeError } from "./errors.ts";
 import { renderDocument, renderSubtree } from "./render-document.ts";
 
 interface CompiledLayoutModule {
@@ -92,6 +98,13 @@ export async function renderMatchedRoute(options: {
 	};
 	const routeHead =
 		typeof routeModule.head === "function" ? await routeModule.head(routeProps) : html``;
+
+	if (containsDeferred(routeHead)) {
+		throw new TypeError(
+			`head() for ${route.pattern} cannot contain deferred() content; the head is flushed before deferred content resolves.`,
+		);
+	}
+
 	const routeBody = await routeModule.default(routeProps);
 	const assets = createResolvedAssets(manifest, route);
 	const outlet = await composeLayouts({
@@ -103,11 +116,17 @@ export async function renderMatchedRoute(options: {
 		url,
 	});
 
+	const deferredOptions = {
+		onError: (error: unknown) => reportRuntimeError(runtime, error),
+	};
+
 	if (isRouterRequest(request)) {
+		// The client swaps a complete outlet, so deferred content is resolved in
+		// place rather than streamed out of order.
 		return createRouterPayloadResponse({
 			assets,
 			head: renderSubtree(routeHead),
-			outlet: renderSubtree(outlet),
+			outlet: await renderToStringAsync(outlet, deferredOptions),
 			status: 200,
 		} satisfies RouterPayload);
 	}
@@ -119,6 +138,8 @@ export async function renderMatchedRoute(options: {
 			scripts: assets.scripts,
 			stylesheets: assets.stylesheets,
 		}),
+		200,
+		deferredOptions,
 	);
 }
 

@@ -155,7 +155,16 @@ Server runtime is split into:
 - `node.ts` - Node.js adapter
 - `worker.ts` - Cloudflare Workers adapter
 
-Document and server-error HTML responses stream UTF-8 chunks through the shared HTML response helper instead of collapsing the full document into one final string before creating the `Response`.
+HTML responses are single strings unless the document contains `deferred()` content. Then `htmlResponse()` switches to `renderToReadableStream()` (out-of-order streaming):
+
+1. The shell flushes at once. Each deferred region becomes an `<elemental-deferred data-elemental-deferred="N">` placeholder that holds its fallback, and the first placeholder is preceded by a tiny inline definition of the `elemental-deferred-fill` custom element.
+2. The document's closing `</body></html>` is held back. As each promise settles, in completion order, the stream appends `<template data-elemental-deferred-content="N">…</template><elemental-deferred-fill data-target="N">`.
+3. The parser runs the fill element's `connectedCallback` as soon as it reaches the element. The callback moves the template content into the placeholder, which also keeps any declarative shadow roots the parser already attached, then removes the wrapper, template, and trigger. Content nested inside resolved content streams the same way.
+4. Managed module scripts are deferred, so the browser runtime boots after the stream ends, once every region is in place. Custom element registration and island activation see the final DOM. The tradeoff is that interactivity waits for the slowest region.
+
+Deferred parts are stored on `HtmlResult` under `Symbol.for("elemental.deferredParts")` rather than in a module-local map, because route bundles and the server runtime each bundle their own copy of `html.ts`. Router payloads use `renderToStringAsync()`, which resolves deferred content in place, so client navigation still swaps one complete outlet. The dev proxy injects its client script with a streaming transform so progressive documents keep flushing in `npm run dev`.
+
+The DSD-slot technique, which shadow-hosts the whole `<body>` and streams light-DOM `slot="…"` children, was considered because it needs no script. It was rejected because it moves the shell into a shadow tree: document stylesheets, `document.querySelector("[data-route-outlet]")`, island scanning, and author code would all stop seeing shell markup.
 
 **Rationale:**
 

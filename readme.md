@@ -80,6 +80,47 @@ export async function loader(context: RouteServerContext) {
 }
 ```
 
+### Streaming Example
+
+Return slow data from `loader()` as a promise and wrap it in `deferred()`. The document shell and the fallback flush right away. Each region streams in when its promise settles, in whatever order they finish.
+
+```ts
+// index.server.ts
+export async function loader() {
+	return { product: await getProduct(), reviews: getReviews() };
+}
+
+// index.ts
+import { deferred, html, type RouteProps } from "elemental";
+
+export default function product({ data }: RouteProps) {
+	const reviews = data.reviews as Promise<Review[]>;
+
+	return html`<article>
+		<h1>${(data.product as Product).name}</h1>
+		${deferred(
+			reviews.then(
+				(items) =>
+					html`<ul>
+						${items.map((r) => html`<li>${r.text}</li>`)}
+					</ul>`,
+			),
+			{
+				fallback: html`<p>Loading reviews…</p>`,
+				error: html`<p role="alert">Reviews are unavailable.</p>`,
+			},
+		)}
+	</article>`;
+}
+```
+
+- Status and headers go out with the first byte. Anything that can redirect or 404 must be awaited in `loader()`; only content can be deferred.
+- If a deferred promise rejects, its `error` content renders. Without `error`, the fallback stays and the error is passed to the runtime's `reportError`.
+- `deferred()` is only allowed in element content. It throws inside attributes, `<style>`, `head()`, and `declarativeShadowDom()` content.
+- Client navigations wait for deferred content and swap in the complete outlet.
+- A placeholder is an `<elemental-deferred>` element, so avoid putting one where the HTML parser moves unknown elements, such as directly inside `<table>`, `<select>`, or `<p>` if the content is block-level.
+- Streamed chunks are swapped in by a small inline script. A strict `script-src` Content Security Policy must allow it.
+
 ### Action Example
 
 `action()` must return a `Response` (redirect, error, or full document).
@@ -319,6 +360,7 @@ Rules apply by filename convention (`index.ts`, `index.server.ts`, `layout.ts`, 
 | `html`                   | ``html`...`: HtmlResult``                       | Tagged template with auto-escaping, array flattening, attribute quoting |
 | `safeHtml`               | `safeHtml(value: string): SafeHtmlValue`        | Bypass escaping for trusted HTML                                        |
 | `declarativeShadowDom`   | `declarativeShadowDom(options): HtmlResult`     | Emit a DSD `<template>` with optional scoped styles                     |
+| `deferred`               | `deferred(promise, options?): HtmlResult`       | Render a fallback now and stream the resolved content out of order      |
 | `escapeHtml`             | `escapeHtml(value: string): string`             | Escape `& < > " '`                                                      |
 | `island`                 | `island(options): HtmlResult`                   | Emit a framework-managed island host with strategy and serialized props |
 | `serializeIslandProps`   | `serializeIslandProps(value): string`           | JSON-encode island props with `<` escaped to `\u003c`                   |

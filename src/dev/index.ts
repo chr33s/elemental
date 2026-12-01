@@ -163,6 +163,10 @@ export async function startDevServer(options: StartDevServerOptions): Promise<vo
 		}
 
 		proxyServer.close();
+		// close() only drops idle keep-alive sockets; a browser connection that
+		// is mid-request (for example a streamed document) would otherwise keep
+		// the event loop alive after shutdown.
+		proxyServer.closeAllConnections();
 		await stopChildProcess(childProcess);
 		process.exitCode = 0;
 	}
